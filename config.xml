@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<widget id="site.acanza.sprojects" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0">
+    <name>ACANZA</name>
+    <description>ACANZA Web App</description>
+    <content src="https://acanza.s-projects.site" />
+    <allow-navigation href="*" />
+    <allow-intent href="*" />
+    <access origin="*" />
+    <platform name="android">
+        <icon src="icon.png" />
+    </platform>
+</widget>
