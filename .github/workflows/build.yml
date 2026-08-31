@@ -1,4 +1,4 @@
-name: Build Android APK & AAB (Google TWA)
+name: Build Android APK & AAB
 
 on:
   push:
@@ -18,57 +18,36 @@ jobs:
           node-version: 20
 
       - name: Setup Java JDK
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: Install Bubblewrap (Google TWA Tool)
-        run: npm install -g @bubblewrap/cli
+      - name: Install Cordova
+        run: npm install -g cordova
 
-      - name: Generate TWA Manifest & Project
+      - name: Create Cordova App & Copy Files
         run: |
-          mkdir build_twa && cd build_twa
-          cp ../release.jks ./
-          cat <<EOF > twa-manifest.json
-          {
-            "packageId": "site.acanza.sprojects",
-            "host": "acanza.s-projects.site",
-            "name": "ACANZA",
-            "launcherName": "ACANZA",
-            "themeColor": "#000000",
-            "navigationColor": "#000000",
-            "backgroundColor": "#000000",
-            "startUrl": "/",
-            "iconUrl": "https://acanza.s-projects.site/favicon.ico",
-            "maskableIconUrl": "https://acanza.s-projects.site/favicon.ico",
-            "appVersion": "1.0.0",
-            "appVersionCode": 1,
-            "signingKey": {
-              "path": "./release.jks",
-              "alias": "acanza_key"
-            },
-            "generatorApp": "bubblewrap-cli",
-            "webManifestUrl": "https://acanza.s-projects.site/manifest.json",
-            "fallbackType": "customtabs",
-            "features": {},
-            "alphaDependencies": {
-              "enabled": false
-            }
-          }
-          EOF
-          bubblewrap init --manifest=twa-manifest.json
-
-      - name: Build APK & AAB
-        run: |
-          cd build_twa
-          echo "shoheb" | bubblewrap build --signingKeyPath=release.jks --signingKeyAlias=acanza_key
+          cordova create app_build site.acanza.sprojects ACANZA
+          cp config.xml icon.png keystore.jks app_build/
+          cd app_build
           mkdir -p output_files
-          cp *.apk output_files/acanza.apk
-          cp *.aab output_files/acanza.aab
+          cordova platform add android
+
+      - name: Build Signed AAB
+        run: |
+          cd app_build
+          cordova build android --release --packageType=bundle -- --keystore=keystore.jks --storePassword=shoheb --alias=acanza_key --password=shoheb
+          cp platforms/android/app/build/outputs/bundle/release/app-release.aab output_files/acanza.aab
+
+      - name: Build Signed APK
+        run: |
+          cd app_build
+          cordova build android --release --packageType=apk -- --keystore=keystore.jks --storePassword=shoheb --alias=acanza_key --password=shoheb
+          cp platforms/android/app/build/outputs/apk/release/app-release.apk output_files/acanza.apk
 
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ACANZA-App-Files
-          path: build_twa/output_files/
+          path: app_build/output_files/
