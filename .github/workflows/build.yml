@@ -26,24 +26,40 @@ jobs:
       - name: Install Cordova
         run: npm install -g cordova
 
-      - name: Create Cordova App & Copy Files
+      - name: Create Cordova App & Config
         run: |
           cordova create app_build site.acanza.sprojects ACANZA
           cp config.xml icon.png keystore.jks app_build/
           cd app_build
           mkdir -p output_files
+          
+          # Create build.json for Signing Config
+          cat <<EOF > build.json
+          {
+            "android": {
+              "release": {
+                "keystore": "keystore.jks",
+                "storePassword": "shoheb",
+                "alias": "acanza_key",
+                "password": "shoheb",
+                "keystoreType": ""
+              }
+            }
+          }
+          EOF
+          
           cordova platform add android
 
       - name: Build Signed AAB
         run: |
           cd app_build
-          cordova build android --release --packageType=bundle -- --keystore=keystore.jks --storePassword=shoheb --alias=acanza_key --password=shoheb
+          cordova build android --release --buildConfig=build.json --packageType=bundle
           cp platforms/android/app/build/outputs/bundle/release/app-release.aab output_files/acanza.aab
 
       - name: Build Signed APK
         run: |
           cd app_build
-          cordova build android --release --packageType=apk -- --keystore=keystore.jks --storePassword=shoheb --alias=acanza_key --password=shoheb
+          cordova build android --release --buildConfig=build.json --packageType=apk
           cp platforms/android/app/build/outputs/apk/release/app-release.apk output_files/acanza.apk
 
       - name: Upload APK & AAB Artifacts
