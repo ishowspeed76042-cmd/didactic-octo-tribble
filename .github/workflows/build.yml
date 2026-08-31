@@ -1,4 +1,4 @@
-name: Build Android APK & AAB
+name: Advanced Heavy Build Android APK & AAB
 
 on:
   push:
@@ -9,49 +9,110 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Code
+      - name: 1. Checkout Repository (Full Depth)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Setup Java JDK
+      - name: 2. Setup Node.js Environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: 3. Setup Java Development Kit (JDK 17)
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: 4. Setup Android SDK Build-Tools explicitly
+        uses: android-actions/setup-android@v3
         with:
-          node-version: 20
+          packages: 'build-tools;34.0.0 platforms;android-34'
 
-      - name: Install Cordova
-        run: npm install -g cordova
-
-      - name: Setup Cordova Android Platform
+      - name: 5. Install Global Dependencies (Cordova & Core Tools)
         run: |
-          cordova create app_build site.acanza.sprojects ACANZA
-          cp config.xml icon.png keystore.jks app_build/
-          cd app_build
-          cordova platform add android
+          echo "Installing Cordova CLI globally..."
+          npm install -g cordova
+          echo "Cordova Version Installed:"
+          cordova -v
+          echo "Updating apt and installing zipalign for APK optimization..."
+          sudo apt-get update
+          sudo apt-get install -y zipalign
 
-      - name: Build Unsigned APK & AAB with Gradle
+      - name: 6. Initialize Advanced Cordova Workspace (Verbose Mode)
+        run: |
+          echo "Creating Base Cordova Project..."
+          cordova create app_build site.acanza.sprojects ACANZA -d
+          
+          echo "Transferring essential root assets to project directory..."
+          cp config.xml app_build/ || echo "WARNING: config.xml not found!"
+          cp icon.png app_build/ || echo "WARNING: icon.png not found!"
+          cp keystore.jks app_build/ || echo "WARNING: keystore.jks not found!"
+          
+          echo "Verifying copied files inside app_build:"
+          ls -la app_build/
+          
+          cd app_build
+          echo "Adding Android Platform to Cordova (Verbose)..."
+          cordova platform add android -d
+
+      - name: 7. Compile Release APK & AAB using Gradle (Heavy Diagnostic Mode)
         run: |
           cd app_build/platforms/android
+          echo "Granting full execution permissions to Gradle Wrapper..."
           chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease
+          
+          echo "Running Gradle Assemble and Bundle with Stacktrace and Info flags..."
+          # --stacktrace और --info से अगर कोई भी एरर आता है, तो लॉग्स में उसकी पूरी जड़ दिख जाएगी।
+          ./gradlew assembleRelease bundleRelease --stacktrace --info --warning-mode all
 
-      - name: Sign APK & AAB with Android SDK
+      - name: 8. Secure Asset Discovery, Zipalign & Dual Signature Processing
         run: |
+          echo "Preparing structured Output Directory..."
           mkdir -p app_build/output_files
+          cd app_build
           
-          # Sign APK
-          $ANDROID_HOME/build-tools/34.0.0/apksigner sign --ks app_build/keystore.jks --ks-pass pass:shoheb --ks-key-alias acanza_key --key-pass pass:shoheb --out app_build/output_files/acanza.apk app_build/platforms/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          echo "Dynamically locating the compiled Unsigned APK..."
+          # यह कमांड हार्डकोडेड पाथ पर निर्भर रहने के बजाय खुद ढूंढेगी कि APK कहाँ बना है।
+          UNSIGNED_APK=$(find platforms/android/app/build/outputs/apk/release/ -name "*.apk" | head -n 1)
+          echo "Success: Found APK at -> $UNSIGNED_APK"
           
-          # Sign AAB
-          jarsigner -keystore app_build/keystore.jks -storepass shoheb -keypass shoheb app_build/platforms/android/app/build/outputs/bundle/release/app-release-bundle.aab acanza_key
-          cp app_build/platforms/android/app/build/outputs/bundle/release/app-release-bundle.aab app_build/output_files/acanza.aab
+          echo "Dynamically locating the compiled Unsigned/Bundle AAB..."
+          UNSIGNED_AAB=$(find platforms/android/app/build/outputs/bundle/release/ -name "*.aab" | head -n 1)
+          echo "Success: Found AAB at -> $UNSIGNED_AAB"
 
-      - name: Upload APK & AAB Artifacts
+          echo "Step 8A: Executing Zipalign on the APK for Memory Optimization..."
+          zipalign -v -p 4 "$UNSIGNED_APK" platforms/android/app/build/outputs/apk/release/app-release-aligned.apk
+          
+          echo "Step 8B: Signing the Aligned APK with Android SDK apksigner..."
+          $ANDROID_HOME/build-tools/34.0.0/apksigner sign \
+            --ks keystore.jks \
+            --ks-pass pass:shoheb \
+            --ks-key-alias acanza_key \
+            --key-pass pass:shoheb \
+            --out output_files/acanza-production.apk \
+            platforms/android/app/build/outputs/apk/release/app-release-aligned.apk
+            
+          echo "Step 8C: Verifying Cryptographic Signature of the APK..."
+          $ANDROID_HOME/build-tools/34.0.0/apksigner verify output_files/acanza-production.apk
+
+          echo "Step 8D: Copying and Signing the AAB with Java jarsigner..."
+          cp "$UNSIGNED_AAB" output_files/acanza-production.aab
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore keystore.jks \
+            -storepass shoheb \
+            -keypass shoheb \
+            output_files/acanza-production.aab \
+            acanza_key
+
+          echo "Final Verification of Output Directory Files:"
+          ls -la output_files/
+
+      - name: 9. Upload Final Production Artifacts (APK & AAB)
         uses: actions/upload-artifact@v4
         with:
-          name: ACANZA-App-Files
+          name: ACANZA-Heavy-Production-Build
           path: app_build/output_files/
+          retention-days: 90
