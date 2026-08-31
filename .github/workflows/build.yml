@@ -36,7 +36,7 @@ jobs:
       - name: Build Release APK & AAB
         run: |
           cd app_build
-          cordova build android --release -- --keystore=release.jks --storePassword=shoheb --alias=acanza_key --password=shoheb
+          cordova build android --release -- --keystore=release.jks --storePassword=Shoheb --alias=acanza_key --password=Shoheb
 
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
