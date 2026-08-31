@@ -23,30 +23,32 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: Install Cordova & Bundletool
+      - name: Install Cordova & Download Bundletool
         run: |
           npm install -g cordova
-          wget -q https://github.com/google/bundletool/releases/download/1.15.6/bundletool-all-1.15.6.jar -O bundletool.jar
+          curl -L -o bundletool.jar https://github.com/google/bundletool/releases/download/1.15.6/bundletool-all-1.15.6.jar
 
-      - name: Create Cordova App
+      - name: Create Cordova App & Setup Directory
         run: |
           cordova create app_build site.acanza.sprojects ACANZA
           cp config.xml release.jks icon.png app_build/
           cd app_build
+          mkdir -p output_files
           cordova platform add android
 
       - name: Build Signed AAB
         run: |
           cd app_build
           cordova build android --release --packageType=bundle -- --keystore=release.jks --storePassword=shoheb --alias=acanza_key --password=shoheb
-          mkdir -p output_files
           cp platforms/android/app/build/outputs/bundle/release/app-release.aab output_files/acanza.aab
 
-      - name: Convert AAB to APK (Google Official Bundletool)
+      - name: Convert AAB to APK (Google Official Tool)
         run: |
           cd app_build
           java -jar ../bundletool.jar build-apks --bundle=output_files/acanza.aab --output=output_files/acanza.apks --mode=universal --ks=release.jks --ks-pass=pass:shoheb --ks-key-alias=acanza_key --key-pass=pass:shoheb
-          unzip -p output_files/acanza.apks universal.apk > output_files/acanza.apk
+          unzip -o output_files/acanza.apks universal.apk -d output_files/
+          mv output_files/universal.apk output_files/acanza.apk
+          rm -f output_files/acanza.apks
 
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
