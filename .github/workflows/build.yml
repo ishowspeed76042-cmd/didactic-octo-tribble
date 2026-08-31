@@ -1,0 +1,47 @@
+name: Build Android APK & AAB
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Setup Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Install Cordova
+        run: npm install -g cordova
+
+      - name: Create Cordova App
+        run: |
+          cordova create app_build site.acanza.sprojects ACANZA
+          cp config.xml release.jks icon.png app_build/
+          cd app_build
+          cordova platform add android
+
+      - name: Build Release APK & AAB
+        run: |
+          cd app_build
+          cordova build android --release -- --keystore=release.jks --storePassword=shoheb --alias=acanza_key --password=shoheb
+
+      - name: Upload APK & AAB Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACANZA-App-Files
+          path: |
+            app_build/platforms/android/app/build/outputs/apk/release/app-release.apk
+            app_build/platforms/android/app/build/outputs/bundle/release/app-release.aab
