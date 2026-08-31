@@ -12,55 +12,43 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
       - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
       - name: Install Cordova
         run: npm install -g cordova
 
-      - name: Create Cordova App & Config
+      - name: Setup Cordova Android Platform
         run: |
           cordova create app_build site.acanza.sprojects ACANZA
           cp config.xml icon.png keystore.jks app_build/
           cd app_build
-          mkdir -p output_files
-          
-          # Create build.json for Signing Config
-          cat <<EOF > build.json
-          {
-            "android": {
-              "release": {
-                "keystore": "keystore.jks",
-                "storePassword": "shoheb",
-                "alias": "acanza_key",
-                "password": "shoheb",
-                "keystoreType": ""
-              }
-            }
-          }
-          EOF
-          
           cordova platform add android
 
-      - name: Build Signed AAB
+      - name: Build Unsigned APK & AAB with Gradle
         run: |
-          cd app_build
-          cordova build android --release --buildConfig=build.json --packageType=bundle
-          cp platforms/android/app/build/outputs/bundle/release/app-release.aab output_files/acanza.aab
+          cd app_build/platforms/android
+          chmod +x gradlew
+          ./gradlew assembleRelease bundleRelease
 
-      - name: Build Signed APK
+      - name: Sign APK & AAB with Android SDK
         run: |
-          cd app_build
-          cordova build android --release --buildConfig=build.json --packageType=apk
-          cp platforms/android/app/build/outputs/apk/release/app-release.apk output_files/acanza.apk
+          mkdir -p app_build/output_files
+          
+          # Sign APK
+          $ANDROID_HOME/build-tools/34.0.0/apksigner sign --ks app_build/keystore.jks --ks-pass pass:shoheb --ks-key-alias acanza_key --key-pass pass:shoheb --out app_build/output_files/acanza.apk app_build/platforms/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          
+          # Sign AAB
+          jarsigner -keystore app_build/keystore.jks -storepass shoheb -keypass shoheb app_build/platforms/android/app/build/outputs/bundle/release/app-release-bundle.aab acanza_key
+          cp app_build/platforms/android/app/build/outputs/bundle/release/app-release-bundle.aab app_build/output_files/acanza.aab
 
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
